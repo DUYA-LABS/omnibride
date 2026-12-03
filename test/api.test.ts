@@ -111,7 +111,7 @@ describe('DNS rebinding and password spraying', () => {
     await t.call('POST', '/api/logout');
     t.setCookie('');
     let last = 0;
-    for (let i = 0; i < 31; i++) last = (await t.call('POST', '/api/login', { email: `user${i}@example.com`, password: 'wrong password here' })).status;
+    for (let i = 0; i < 11; i++) last = (await t.call('POST', '/api/login', { email: `user${i}@example.com`, password: 'wrong password here' })).status;
     expect(last).toBe(429);
   });
 });

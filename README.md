@@ -13,6 +13,8 @@ Open source, self-hosted, no account and no key needed. Built by [Duya Labs](htt
 
 ![Memories from three different tools across two projects](docs/screenshots/memories.png)
 
+**[Watch the 24-second demo](docs/media/omnibride-demo.mp4)**
+
 | Connect a tool in one step | See which tool read or changed what |
 | --- | --- |
 | ![Connect a tool](docs/screenshots/connect.png) | ![Activity](docs/screenshots/activity.png) |

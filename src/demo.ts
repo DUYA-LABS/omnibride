@@ -33,7 +33,7 @@ export async function loadDemo(db: Db, deps: StoreDeps): Promise<string> {
   const password = randomBytes(9).toString('base64url');
   db.prepare("INSERT INTO users (email, name, password_hash, role) VALUES ('demo@example.com', 'Demo Owner', ?, 'owner')").run(await hashPassword(password));
 
-  for (const s of SEEDS) await remember(deps, { text: s.text, kind: s.kind, project: s.project, pinned: s.pinned, tags: s.tags }, { name: s.by, canWrite: true });
+  for (const s of SEEDS) await remember(deps, { text: s.text, kind: s.kind, project: s.project, newProject: true, pinned: s.pinned, tags: s.tags }, { name: s.by, canWrite: true });
   const home = process.platform === 'win32' ? 'c:/users/demo/code' : '/home/demo/code';
   for (const name of ['acme-shop', 'billing-api']) {
     db.prepare('INSERT INTO project_roots (project_id, path) SELECT id, ? FROM projects WHERE name = ?').run(`${home}/${name}`, name);

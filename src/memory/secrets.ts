@@ -23,18 +23,20 @@ const PATTERNS: [RegExp, string][] = [
 ];
 
 // A key-like name (DB_PASSWORD, apiKey, client-secret, AWS_SECRET_ACCESS_KEY, token, dsn ...) assigned a value.
-// "_" counts as a separator, so DB_PASSWORD matches; anything may follow the keyword before the = or :.
-const ASSIGNMENT =
-  /(?<![A-Za-z0-9])[A-Za-z0-9_-]*?(?:password|passwd|pwd|secret|api[_-]?key|apikey|access[_-]?key|private[_-]?key|token|credentials?|dsn|auth)[A-Za-z0-9_-]*\s*[:=]\s*["'`]?([^\s"'`,;)}\]]+)/gi;
+// The name and value lengths are bounded, so a long input cannot make the regex backtrack for long (no ReDoS);
+// the name is then tested for a key-like word on its own.
+const ASSIGNMENT = /(?<![A-Za-z0-9])([A-Za-z][A-Za-z0-9_.-]{0,79})\s{0,3}[:=]\s{0,3}["'`]?([^\s"'`,;)}\]]{1,300})/g;
+const KEY_NAME = /(?:^|[_.-])pass(?:$|[_.-])|password|passwd|pwd|secret|api[_-]?key|apikey|access[_-]?key|private[_-]?key|token|credential|dsn|auth/i;
 
-/** Values that are clearly not a secret: types, placeholders, references to where the secret really lives. */
+/** Values that are clearly not a secret: exact placeholder or type words, or a reference to where the secret lives. */
 function harmlessValue(v: string): boolean {
   if (v.length < 6) return true;
-  if (/^(?:string|number|boolean|bigint|any|unknown|null|undefined|true|false|none|required|optional|secret|password|token|redacted|changeme|example|xxx+|\*+|\.\.\.)$/i.test(v)) return true;
-  if (/^(?:process\.env|os\.environ|import\.meta\.env|env\.|\$\{|\$[A-Z_]|<[^>]*>|\{\{|%\(|getenv|config\.|settings\.|secrets\.)/i.test(v)) return true;
-  if (/^[A-Z][A-Z0-9_]+$/.test(v)) return true; // another variable's NAME, e.g. password=DB_PASSWORD
-  if (/^[./~]|^[a-z]:[\\/]/i.test(v)) return true; // a path
-  if (/^[a-z]+(?:[-_][a-z]+)*$/.test(v) && v.length < 24) return true; // a plain word like "required" or "min-length"
+  if (/^(?:string|number|boolean|bigint|any|unknown|null|undefined|true|false|none|required|optional|redacted|changeme|example|placeholder|x{3,}|\*+|\.\.\.)$/i.test(v)) return true;
+  if (/^(?:process\.env\.|os\.environ|os\.getenv|import\.meta\.env\.|\$\{|\$[A-Z_]{2,}|<[^>]+>|\{\{)/.test(v)) return true;
+  // Another setting's NAME, e.g. password=DB_PASSWORD (a reference, not the value).
+  if (/^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+$/.test(v) && /(?:KEY|SECRET|TOKEN|PASSWORD|PASS|PWD|DSN|URL|CREDENTIALS?)$/.test(v)) return true;
+  // A path with at least two segments (pwd: /home/me/code).
+  if (/^(?:~|\.{1,2})?\/[^/]+\/|^[a-z]:[\\/][^\\/]+[\\/]/i.test(v)) return true;
   return false;
 }
 
@@ -67,12 +69,13 @@ function randomLooking(tok: string): boolean {
   return entropy(tok) >= 4.0;
 }
 
-export function findSecret(text: string): string | null {
+export function findSecret(input: string): string | null {
+  // Anything longer is refused by the length limits anyway; scanning a bounded prefix keeps this fast on any input.
+  const text = input.length > 6000 ? input.slice(0, 6000) : input;
   for (const [re, what] of PATTERNS) if (re.test(text)) return what;
 
   for (const m of text.matchAll(ASSIGNMENT)) {
-    const value = m[1]!;
-    if (!harmlessValue(value)) return 'a password or key assignment';
+    if (KEY_NAME.test(m[1]!) && !harmlessValue(m[2]!)) return 'a password or key assignment';
   }
 
   // A long random-looking token on its own (not a commit hash, which is lowercase hex without a key-like name).

@@ -56,9 +56,12 @@ function needsSetupCode(c: Context<AppEnv>): boolean {
   return !['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(peer);
 }
 
-// Wrong setup codes since start, per running app. After 10 the code is thrown away; a restart prints a new one.
-const setupCodeFailures = new WeakMap<object, number>();
+// Wrong setup codes per address in the last 15 minutes (per running app). An address that gets 10 wrong is paused;
+// the right code keeps working from everywhere else, so a stranger cannot block the real owner. With 12 random
+// characters (about 60 bits), guessing from many addresses is hopeless anyway.
+const setupCodeFailures = new WeakMap<object, Map<string, { n: number; since: number }>>();
 const MAX_SETUP_CODE_FAILURES = 10;
+const SETUP_WINDOW_MS = 15 * 60_000;
 
 const sameCode = (a: string, b: string) => {
   const x = Buffer.from(a.trim().toUpperCase());
@@ -74,12 +77,18 @@ authRoutes.get('/setup/status', (c) => {
 authRoutes.post('/setup', async (c) => {
   const { db } = c.var.deps;
   const input = await body(c, z.object({ email, name, password, setupCode: z.string().max(40).optional() }));
-  const failures = setupCodeFailures.get(c.var.deps) ?? 0;
-  if (needsSetupCode(c) && (failures >= MAX_SETUP_CODE_FAILURES || !sameCode(input.setupCode ?? '', c.var.deps.setupCode!))) {
-    setupCodeFailures.set(c.var.deps, failures + 1);
-    if (failures + 1 === MAX_SETUP_CODE_FAILURES) console.error('Too many wrong setup codes: the setup code is disabled. Restart to get a new one.');
-    if (failures + 1 >= MAX_SETUP_CODE_FAILURES) throw new HttpError(429, 'Too many wrong setup codes. Restart the app to get a new code.');
-    throw new HttpError(403, 'Enter the setup code printed in Omnibride\'s log when it started.');
+  if (needsSetupCode(c)) {
+    const byAddress = setupCodeFailures.get(c.var.deps) ?? new Map<string, { n: number; since: number }>();
+    setupCodeFailures.set(c.var.deps, byAddress);
+    const ip = clientIp(c);
+    const seen = byAddress.get(ip);
+    const entry = seen && Date.now() - seen.since < SETUP_WINDOW_MS ? seen : { n: 0, since: Date.now() };
+    if (entry.n >= MAX_SETUP_CODE_FAILURES) throw new HttpError(429, 'Too many wrong setup codes from here. Try again in 15 minutes.');
+    if (!sameCode(input.setupCode ?? '', c.var.deps.setupCode!)) {
+      entry.n++;
+      byAddress.set(ip, entry);
+      throw new HttpError(403, 'Enter the setup code printed in Omnibride\'s log when it started.');
+    }
   }
   const hash = await hashPassword(input.password);
   // Count and insert in one transaction so two simultaneous setups cannot both create an owner.

@@ -43,13 +43,13 @@ memoryRoutes.get('/memories', requireUser(), (c) => {
 
 memoryRoutes.post('/memories', requireUser('owner'), async (c) => {
   const input = await body(c, z.object({ text: z.string(), kind: z.enum(KINDS).optional(), project: z.string().optional(), tags: z.array(z.string()).optional(), pinned: z.boolean().optional() }));
-  const r = await refusals(() => remember(store(c), { ...input, project: input.project || undefined }, webCaller(c)));
+  const r = await refusals(() => remember(store(c), { ...input, project: input.project || undefined, newProject: true }, webCaller(c)));
   return c.json(r, r.status === 'saved' ? 201 : 200);
 });
 
 memoryRoutes.patch('/memories/:id', requireUser('owner'), async (c) => {
   const input = await body(c, UpdateInput);
-  return c.json(await refusals(() => updateMemory(store(c), idParam(c.req.param('id')), input, webCaller(c))));
+  return c.json(await refusals(() => updateMemory(store(c), idParam(c.req.param('id')), { ...input, newProject: true }, webCaller(c))));
 });
 
 memoryRoutes.delete('/memories/:id', requireUser('owner'), async (c) => c.json(await refusals(() => forget(c.var.deps.db, idParam(c.req.param('id')), webCaller(c)))));
@@ -162,7 +162,7 @@ memoryRoutes.post('/import', requireUser('owner'), async (c) => {
   const caller = webCaller(c);
   for (const it of items) {
     try {
-      const r: RememberResult = await remember(c.var.deps.store, it, caller);
+      const r: RememberResult = await remember(c.var.deps.store, { ...it, newProject: true, exactOnly: true }, caller);
       counts[r.status]++;
     } catch (e) {
       if (e instanceof MemoryRefused || e instanceof ZodError) refused.push({ text: it.text.slice(0, 120), reason: e instanceof MemoryRefused ? e.message : 'Too short or too long' });

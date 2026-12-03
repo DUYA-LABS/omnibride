@@ -146,13 +146,16 @@ describe('first-run setup code', () => {
 });
 
 describe('setup code hardening', () => {
-  it('a local reverse proxy (forwarding headers, other Host) does not get the local exemption, and 10 wrong codes disable it', async () => {
+  it('a local reverse proxy (forwarding headers, other Host) does not get the local exemption, and 10 wrong codes pause that address only', async () => {
     const t = testApp({ setupCode: 'ABCDEFGHJKMN' });
     const status = await (await t.call('GET', '/api/setup/status', undefined, { 'x-forwarded-for': '203.0.113.9' })).json();
     expect(status).toMatchObject({ needsCode: true });
     const owner = { email: 'owner@example.com', name: 'Owner', password: 'correct horse battery' };
-    for (let i = 0; i < 9; i++) expect((await t.call('POST', '/api/setup', { ...owner, setupCode: 'WRONGWRONG00' })).status).toBe(403);
+    for (let i = 0; i < 10; i++) expect((await t.call('POST', '/api/setup', { ...owner, setupCode: 'WRONGWRONG00' })).status).toBe(403);
     expect((await t.call('POST', '/api/setup', { ...owner, setupCode: 'WRONGWRONG00' })).status).toBe(429);
-    expect((await t.call('POST', '/api/setup', { ...owner, setupCode: 'ABCDEFGHJKMN' })).status).toBe(429);
+    expect((await t.call('POST', '/api/setup', { ...owner, setupCode: 'ABCDEFGHJKMN' })).status).toBe(429); // this address is paused
+    const other = testApp({ db: t.db, setupCode: 'ABCDEFGHJKMN' });
+    // Another address (here: another app instance, so a fresh count) can still use the right code.
+    expect((await other.call('POST', '/api/setup', { ...owner, setupCode: 'ABCDEFGHJKMN' })).status).toBe(201);
   });
 });

@@ -50,44 +50,44 @@ describe('secret guard', () => {
 describe('remember', () => {
   it('saves, then recognises the same memory instead of duplicating it', async () => {
     const s = testStore();
-    const a = await remember(s, { text: 'This repo uses pnpm, not npm.', kind: 'instruction', project: 'shop' }, me);
+    const a = await remember(s, { newProject: true, text: 'This repo uses pnpm, not npm.', kind: 'instruction', project: 'shop' }, me);
     expect(a.status).toBe('saved');
     expect(a.memory).toMatchObject({ kind: 'instruction', project: 'shop', source: 'test-tool' });
-    const b = await remember(s, { text: 'this repo uses pnpm, not npm', kind: 'instruction', project: 'shop' }, me);
+    const b = await remember(s, { newProject: true, text: 'this repo uses pnpm, not npm', kind: 'instruction', project: 'shop' }, me);
     expect(b.status).toBe('updated');
-    const c = await remember(s, { text: 'this repo uses pnpm, not npm', kind: 'instruction', project: 'shop' }, me);
+    const c = await remember(s, { newProject: true, text: 'this repo uses pnpm, not npm', kind: 'instruction', project: 'shop' }, me);
     expect(c.status).toBe('unchanged');
     expect((s.db.prepare('select count(*) n from memories').get() as { n: number }).n).toBe(1); // only case and punctuation changed: nothing binned
   });
 
   it('updates a near-duplicate (almost the same words) and reports what it replaced', async () => {
     const s = testStore();
-    await remember(s, { text: 'Run the test suite with pnpm test before every commit' }, me);
-    const r = await remember(s, { text: 'Run the test suite with pnpm test before every single commit' }, me);
+    await remember(s, { newProject: true, text: 'Run the test suite with pnpm test before every commit' }, me);
+    const r = await remember(s, { newProject: true, text: 'Run the test suite with pnpm test before every single commit' }, me);
     expect(r.status).toBe('updated');
     expect(r.replaced).toBe('Run the test suite with pnpm test before every commit');
   });
 
   it('keeps the same text in different projects as separate memories', async () => {
     const s = testStore();
-    await remember(s, { text: 'Deploys go out on Tuesdays.', project: 'a' }, me);
-    const r = await remember(s, { text: 'Deploys go out on Tuesdays.', project: 'b' }, me);
+    await remember(s, { newProject: true, text: 'Deploys go out on Tuesdays.', project: 'a' }, me);
+    const r = await remember(s, { newProject: true, text: 'Deploys go out on Tuesdays.', project: 'b' }, me);
     expect(r.status).toBe('saved');
   });
 
   it('refuses secrets, read-only tools, and too-short text', async () => {
     const s = testStore();
-    await expect(remember(s, { text: 'OpenAI key: sk-abcdefghijklmnopqrstuvwxyz0123' }, me)).rejects.toThrow(MemoryRefused);
-    await expect(remember(s, { text: 'note', tags: ['AKIAIOSFODNN7EXAMPLE'] }, me)).rejects.toThrow(/AWS/);
-    await expect(remember(s, { text: 'Uses tabs.' }, { name: 'reader', canWrite: false })).rejects.toThrow(/read-only/);
-    await expect(remember(s, { text: 'ab' }, me)).rejects.toThrow();
+    await expect(remember(s, { newProject: true, text: 'OpenAI key: sk-abcdefghijklmnopqrstuvwxyz0123' }, me)).rejects.toThrow(MemoryRefused);
+    await expect(remember(s, { newProject: true, text: 'note', tags: ['AKIAIOSFODNN7EXAMPLE'] }, me)).rejects.toThrow(/AWS/);
+    await expect(remember(s, { newProject: true, text: 'Uses tabs.' }, { name: 'reader', canWrite: false })).rejects.toThrow(/read-only/);
+    await expect(remember(s, { newProject: true, text: 'ab' }, me)).rejects.toThrow();
     expect((s.db.prepare('select count(*) n from memories').get() as { n: number }).n).toBe(0);
   });
 
   it('with embeddings, a memory with the same meaning in other words is not duplicated', async () => {
     const s = testStore({ embedder: fakeEmbedder({ yarn: 'pkg', pnpm: 'pkg', npm: 'pkg', manager: 'pkg', package: 'pkg', uses: 'use', use: 'use', we: 'use' }) });
-    await remember(s, { text: 'We use pnpm' }, me);
-    const r = await remember(s, { text: 'uses yarn' }, me);
+    await remember(s, { newProject: true, text: 'We use pnpm' }, me);
+    const r = await remember(s, { newProject: true, text: 'uses yarn' }, me);
     expect(r.status).toBe('updated');
   });
 
@@ -95,7 +95,7 @@ describe('remember', () => {
     let down = true;
     const emb = fakeEmbedder({}, { fail: () => down });
     const s = testStore({ embedder: emb });
-    const r = await remember(s, { text: 'Prices are stored in integer cents.' }, me);
+    const r = await remember(s, { newProject: true, text: 'Prices are stored in integer cents.' }, me);
     expect(r.status).toBe('saved');
     expect(s.db.prepare("select type, payload from jobs").get()).toEqual({ type: 'embed', payload: JSON.stringify({ memoryId: r.memory.id }) });
     down = false;
@@ -107,9 +107,9 @@ describe('remember', () => {
 describe('recall', () => {
   async function seeded() {
     const s = testStore();
-    await remember(s, { text: 'Prices are stored as integer cents.', kind: 'decision', project: 'shop' }, me);
-    await remember(s, { text: 'Billing uses goose for migrations.', kind: 'fact', project: 'billing' }, me);
-    await remember(s, { text: 'Prefers short pull request descriptions.', kind: 'preference' }, me);
+    await remember(s, { newProject: true, text: 'Prices are stored as integer cents.', kind: 'decision', project: 'shop' }, me);
+    await remember(s, { newProject: true, text: 'Billing uses goose for migrations.', kind: 'fact', project: 'billing' }, me);
+    await remember(s, { newProject: true, text: 'Prefers short pull request descriptions.', kind: 'preference' }, me);
     s.db.prepare("insert into project_roots (project_id, path) select id, 'c:/code/shop' from projects where name = 'shop'").run();
     s.db.prepare("insert into project_roots (project_id, path) select id, 'c:/code/shop/packages/billing' from projects where name = 'billing'").run();
     return s;
@@ -139,8 +139,8 @@ describe('recall', () => {
 
   it('with embeddings, finds a memory by meaning when no word matches', async () => {
     const s = testStore({ embedder: fakeEmbedder({ money: 'cash', cents: 'cash', prices: 'cash', amounts: 'cash' }) });
-    await remember(s, { text: 'Prices are stored as integer cents.' }, me);
-    await remember(s, { text: 'Deploys go out on Tuesdays.' }, me);
+    await remember(s, { newProject: true, text: 'Prices are stored as integer cents.' }, me);
+    await remember(s, { newProject: true, text: 'Deploys go out on Tuesdays.' }, me);
     const r = await recall(s, { query: 'money amounts' }, me);
     expect(r.mode).toBe('hybrid');
     expect(r.memories[0]!.text).toContain('cents');
@@ -157,11 +157,11 @@ describe('recall', () => {
 describe('get_context', () => {
   it('puts pinned and instructions first, project before global, and stays within the budget', async () => {
     const s = testStore({ contextBudget: 1000 });
-    await remember(s, { text: 'A global note about lunch orders.', kind: 'note' }, me);
-    await remember(s, { text: 'Prefers tabs over spaces.', kind: 'preference' }, me);
-    await remember(s, { text: 'Use pnpm in this repo.', kind: 'instruction', project: 'shop' }, me);
-    await remember(s, { text: 'Never deploy on Fridays.', kind: 'note', pinned: true }, me);
-    for (let i = 0; i < 20; i++) await remember(s, { text: `Fact number ${i}: ${'detail '.repeat(10)}${i}`, kind: 'fact', project: 'shop' }, me);
+    await remember(s, { newProject: true, text: 'A global note about lunch orders.', kind: 'note' }, me);
+    await remember(s, { newProject: true, text: 'Prefers tabs over spaces.', kind: 'preference' }, me);
+    await remember(s, { newProject: true, text: 'Use pnpm in this repo.', kind: 'instruction', project: 'shop' }, me);
+    await remember(s, { newProject: true, text: 'Never deploy on Fridays.', kind: 'note', pinned: true }, me);
+    for (let i = 0; i < 20; i++) await remember(s, { newProject: true, text: `Fact number ${i}: ${'detail '.repeat(10)}${i}`, kind: 'fact', project: 'shop' }, me);
     const r = getContext(s, { project: 'shop' }, me);
     expect(r.memories.slice(0, 3).map((m) => m.text)).toEqual(['Never deploy on Fridays.', 'Use pnpm in this repo.', 'Prefers tabs over spaces.']);
     const size = r.memories.reduce((n, m) => n + m.text.length + 60, 0);
@@ -174,7 +174,7 @@ describe('get_context', () => {
 describe('changing and deleting', () => {
   it('updates, refuses a secret in an update, deletes to the bin, restores, and purges after 30 days', async () => {
     const s = testStore();
-    const { memory } = await remember(s, { text: 'Uses Node 20.' }, me);
+    const { memory } = await remember(s, { newProject: true, text: 'Uses Node 20.' }, me);
     expect((await updateMemory(s, memory.id, { text: 'Uses Node 22.', pinned: true }, me)).pinned).toBe(true);
     await expect(updateMemory(s, memory.id, { text: 'token ghp_abcdefghijklmnopqrstuvwxyz0123456789AB' }, me)).rejects.toThrow(/GitHub/);
     forget(s.db, memory.id, me);
@@ -192,11 +192,24 @@ describe('changing and deleting', () => {
 describe('replacing a similar memory', () => {
   it('keeps the older wording in the bin, so a wrong merge can be undone', async () => {
     const s = testStore({ embedder: fakeEmbedder({ tuesdays: 'day', thursdays: 'day' }) });
-    const first = await remember(s, { text: 'Deploys go out on Tuesdays.' }, me);
-    const second = await remember(s, { text: 'Deploys go out on Thursdays.' }, me);
+    const first = await remember(s, { newProject: true, text: 'Deploys go out on Tuesdays.' }, me);
+    const second = await remember(s, { newProject: true, text: 'Deploys go out on Thursdays.' }, me);
     expect(second).toMatchObject({ status: 'updated', replaced: 'Deploys go out on Tuesdays.' });
     expect(second.memory.id).toBe(first.memory.id);
     const binned = s.db.prepare('select text, deleted_at from memories where deleted_at is not null').all() as { text: string }[];
     expect(binned.map((b) => b.text)).toEqual(['Deploys go out on Tuesdays.']);
+  });
+});
+
+describe('secret guard edge cases', () => {
+  it.each(['password=hunter22x', 'pwd=HUNTER22X', 'DB_PASS: correcthorsebattery', 'secret = MYSECRETVALUE'])('refuses a plain-looking real value: %s', (t) => {
+    expect(findSecret(t)).not.toBeNull();
+  });
+
+  it('stays fast on long adversarial input', () => {
+    const start = Date.now();
+    findSecret('a_'.repeat(50_000));
+    findSecret(`${'token'.repeat(2000)}=`);
+    expect(Date.now() - start).toBeLessThan(500);
   });
 });

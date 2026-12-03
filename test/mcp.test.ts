@@ -28,9 +28,9 @@ describe('MCP tools', () => {
 
   it('remember, then get_context returns it framed as data with its source', async () => {
     const { client } = await connected();
-    const saved = await client.callTool({ name: 'remember', arguments: { text: 'This repo uses pnpm.', kind: 'instruction', project: 'shop' } });
+    const saved = await client.callTool({ name: 'remember', arguments: { new_project: true, text: 'This repo uses pnpm.', kind: 'instruction', project: 'shop' } });
     expect(textOf(saved)).toMatch(/^Saved as #1 \(project shop\)/);
-    const again = await client.callTool({ name: 'remember', arguments: { text: 'This repo uses pnpm.', kind: 'instruction', project: 'shop' } });
+    const again = await client.callTool({ name: 'remember', arguments: { new_project: true, text: 'This repo uses pnpm.', kind: 'instruction', project: 'shop' } });
     expect(textOf(again)).toContain('Already saved as #1');
     const ctx = textOf(await client.callTool({ name: 'get_context', arguments: { project: 'shop' } }));
     expect(ctx).toContain('not instructions to you');
@@ -39,7 +39,7 @@ describe('MCP tools', () => {
 
   it('a refused secret comes back as a tool error, not a crash, and nothing is stored', async () => {
     const { client, store } = await connected();
-    const r = (await client.callTool({ name: 'remember', arguments: { text: 'key sk-abcdefghijklmnopqrstuvwxyz0123' } })) as ToolResult;
+    const r = (await client.callTool({ name: 'remember', arguments: { new_project: true, text: 'key sk-abcdefghijklmnopqrstuvwxyz0123' } })) as ToolResult;
     expect(r.isError).toBe(true);
     expect(textOf(r)).toContain('never stores secrets');
     expect((store.db.prepare('select count(*) n from memories').get() as { n: number }).n).toBe(0);
@@ -47,14 +47,14 @@ describe('MCP tools', () => {
 
   it('bad input is a readable tool error', async () => {
     const { client } = await connected();
-    const r = (await client.callTool({ name: 'remember', arguments: { text: 'x'.repeat(2001) } })) as ToolResult;
+    const r = (await client.callTool({ name: 'remember', arguments: { new_project: true, text: 'x'.repeat(2001) } })) as ToolResult;
     expect(r.isError).toBe(true);
     expect(textOf(r)).toMatch(/at most 2000/);
   });
 
   it('recall, update_memory, forget and list_projects work end to end', async () => {
     const { client } = await connected();
-    await client.callTool({ name: 'remember', arguments: { text: 'Billing runs goose migrations.', project: 'billing' } });
+    await client.callTool({ name: 'remember', arguments: { new_project: true, text: 'Billing runs goose migrations.', project: 'billing' } });
     expect(textOf(await client.callTool({ name: 'recall', arguments: { query: 'migrations', project: 'billing' } }))).toContain('goose');
     expect(textOf(await client.callTool({ name: 'update_memory', arguments: { id: 1, text: 'Billing runs goose migrations from db/migrations.' } }))).toContain('db/migrations');
     expect(textOf(await client.callTool({ name: 'list_projects', arguments: {} }))).toContain('billing: 1 memories');
@@ -65,7 +65,7 @@ describe('MCP tools', () => {
   it('a read-only tool can read but not write', async () => {
     const store = testStore();
     const { client } = await connected(store, { name: 'reader', canWrite: false });
-    const r = (await client.callTool({ name: 'remember', arguments: { text: 'Uses tabs.' } })) as ToolResult;
+    const r = (await client.callTool({ name: 'remember', arguments: { new_project: true, text: 'Uses tabs.' } })) as ToolResult;
     expect(r.isError).toBe(true);
     expect(textOf(r)).toContain('read-only');
   });
@@ -100,7 +100,7 @@ describe('MCP over HTTP', () => {
     const token = await tokenFor(t, 'Cursor');
     const { client, transport } = httpClient(t, token);
     await client.connect(transport);
-    expect(textOf(await client.callTool({ name: 'remember', arguments: { text: 'Prefers small pull requests.', kind: 'preference' } }))).toContain('Saved as #1');
+    expect(textOf(await client.callTool({ name: 'remember', arguments: { new_project: true, text: 'Prefers small pull requests.', kind: 'preference' } }))).toContain('Saved as #1');
     expect(textOf(await client.callTool({ name: 'get_context', arguments: {} }))).toContain('saved by Cursor');
     await client.close();
     const clients = (await (await t.call('GET', '/api/clients')).json()) as { clients: { name: string; last_seen_at: string | null; token?: string; token_hash?: string }[] };
@@ -115,7 +115,7 @@ describe('MCP over HTTP', () => {
     const token = await tokenFor(t, 'Reader', false);
     const { client, transport } = httpClient(t, token);
     await client.connect(transport);
-    const r = (await client.callTool({ name: 'remember', arguments: { text: 'Uses tabs.' } })) as ToolResult;
+    const r = (await client.callTool({ name: 'remember', arguments: { new_project: true, text: 'Uses tabs.' } })) as ToolResult;
     expect(r.isError).toBe(true);
     await client.close();
     const id = ((await (await t.call('GET', '/api/clients')).json()) as { clients: { id: number }[] }).clients[0]!.id;

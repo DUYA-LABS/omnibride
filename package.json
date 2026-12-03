@@ -1,0 +1,43 @@
+{
+  "name": "omnibride",
+  "version": "0.1.0",
+  "description": "One shared memory for all your AI tools (Claude Code, Cursor, Codex, Claude Desktop, VS Code, Windsurf) over MCP. Self-hosted, open source.",
+  "license": "MIT",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=22.13"
+  },
+  "bin": {
+    "omnibride": "dist/cli.js"
+  },
+  "scripts": {
+    "dev": "tsx watch --disable-warning=ExperimentalWarning src/cli.ts serve",
+    "build": "tsc -p tsconfig.build.json && node scripts/copy-assets.mjs && vite build web",
+    "start": "node --disable-warning=ExperimentalWarning dist/cli.js serve",
+    "stdio": "node --disable-warning=ExperimentalWarning dist/cli.js stdio",
+    "test": "vitest run --pool=forks --maxWorkers=1",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p web/tsconfig.json",
+    "demo": "tsx --disable-warning=ExperimentalWarning src/cli.ts demo",
+    "e2e": "node test/e2e/journey.mjs"
+  },
+  "dependencies": {
+    "@hono/node-server": "^2.1.11",
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "hono": "^4.13.23",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.7",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "playwright-core": "^1.65.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.1",
+    "vitest": "^5.1.2"
+  }
+}

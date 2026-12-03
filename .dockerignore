@@ -1,0 +1,11 @@
+node_modules
+dist
+web/dist
+data
+data-*
+bench-results
+.env
+.git
+*.db
+*.db-wal
+*.db-shm

@@ -163,9 +163,16 @@ function startSession(c: Context<AppEnv>, userId: number): void {
   });
 }
 
-/** The connecting address. Behind a reverse proxy every client may share one address; the per-email
- * ceiling still applies then. */
+/**
+ * The client's address. With TRUST_PROXY=true (behind your own reverse proxy) it is the last X-Forwarded-For
+ * entry, the one your proxy added, which a client cannot forge. Otherwise the connecting address: never a
+ * header, because anyone can send one.
+ */
 function clientIp(c: Context<AppEnv>): string {
+  if (c.var.deps.config.trustProxy) {
+    const forwarded = c.req.header('x-forwarded-for')?.split(',').map((s) => s.trim()).filter(Boolean).at(-1);
+    if (forwarded && isIP(forwarded)) return addressBucket(forwarded);
+  }
   try {
     return addressBucket(getConnInfo(c).remote.address ?? 'unknown');
   } catch {

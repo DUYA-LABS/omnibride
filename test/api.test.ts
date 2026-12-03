@@ -115,3 +115,20 @@ describe('DNS rebinding and password spraying', () => {
     expect(last).toBe(429);
   });
 });
+
+describe('client address behind a proxy', () => {
+  it('uses the proxy-added X-Forwarded-For entry only when TRUST_PROXY is on', async () => {
+    const tries = async (trustProxy: boolean) => {
+      const t = await withOwner(testApp({ config: testConfig({ trustProxy }) }));
+      await t.call('POST', '/api/logout');
+      t.setCookie('');
+      for (let i = 0; i < 11; i++) {
+        // Each visitor behind the proxy has its own address; a forged first entry must be ignored.
+        await t.call('POST', '/api/login', { email: `user${i}@example.com`, password: 'wrong password here' }, { 'x-forwarded-for': `6.6.6.6, 203.0.113.${i}` });
+      }
+      return (await t.call('POST', '/api/login', { email: 'owner@example.com', password: 'correct horse battery' }, { 'x-forwarded-for': '6.6.6.6, 203.0.113.99' })).status;
+    };
+    expect(await tries(true)).toBe(200);
+    expect(await tries(false)).toBe(429);
+  });
+});

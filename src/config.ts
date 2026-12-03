@@ -14,6 +14,8 @@ export type Config = {
   publicUrl: string | null;
   /** Host names (besides localhost and IP addresses) requests may be addressed to. */
   allowedHosts: string[];
+  /** Behind your own reverse proxy: read the client address from X-Forwarded-For. */
+  trustProxy: boolean;
   embed: EmbedConfig | null;
   /** Most characters get_context returns, however many memories there are. */
   contextBudget: number;
@@ -26,6 +28,7 @@ const schema = z.object({
   DATA_DIR: z.string().default(DEFAULT_DATA_DIR),
   PUBLIC_URL: z.url({ error: 'PUBLIC_URL must be a full address like https://memory.example.com' }).optional(),
   ALLOWED_HOSTS: opt,
+  TRUST_PROXY: z.enum(['true', 'false', '1', '0']).default('false'),
   EMBED_BASE_URL: opt,
   EMBED_API_KEY: opt,
   EMBED_MODEL: opt,
@@ -43,6 +46,7 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
     port: e.PORT,
     dataDir: e.DATA_DIR,
     publicUrl: e.PUBLIC_URL?.replace(/\/+$/, '') ?? null,
+    trustProxy: e.TRUST_PROXY === 'true' || e.TRUST_PROXY === '1',
     allowedHosts: [...(e.ALLOWED_HOSTS ?? '').split(',').map((s) => s.trim()).filter(Boolean), ...(e.PUBLIC_URL ? [new URL(e.PUBLIC_URL).hostname] : [])],
     embed: e.EMBED_BASE_URL && e.EMBED_MODEL ? { baseUrl: e.EMBED_BASE_URL.replace(/\/+$/, ''), apiKey: e.EMBED_API_KEY ?? '', model: e.EMBED_MODEL } : null,
     contextBudget: e.CONTEXT_BUDGET,

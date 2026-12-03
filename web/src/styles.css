@@ -320,3 +320,5 @@ ol.activity time { margin-left: auto; }
   .filters select { flex: 1 1 45%; }
   .topbar nav a { padding: 6px 8px; }
 }
+.page-head select { width: auto; min-width: 180px; }
+.card form.row { flex-direction: row; align-items: flex-end; }

@@ -1,0 +1,35 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - name: Real stdio session against the demo
+        run: |
+          mkdir -p /tmp/ob && printf 'DATA_DIR=/tmp/ob/data\n' > /tmp/ob/.env
+          node --disable-warning=ExperimentalWarning dist/cli.js demo --env /tmp/ob/.env
+          KEYWORD_ONLY=1 node test/e2e/stdio.mjs /tmp/ob/.env
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t omnibride:ci .
+      - name: Container starts and answers health checks
+        run: |
+          docker run -d --name ob -p 3930:3930 omnibride:ci
+          for i in $(seq 1 30); do curl -sf localhost:3930/api/health && exit 0; sleep 2; done
+          docker logs ob; exit 1
+      - name: Demo loads inside the container
+        run: docker exec ob node --disable-warning=ExperimentalWarning dist/cli.js demo

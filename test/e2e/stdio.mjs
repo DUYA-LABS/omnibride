@@ -15,6 +15,9 @@ const check = (name, ok, detail = '') => {
   console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`);
 };
 const text = (r) => r.content.map((c) => c.text).join('\n');
+// KEYWORD_ONLY=1: the install has no embedding service, so the two meaning-based checks are skipped.
+const keywordOnly = process.env.KEYWORD_ONLY === '1';
+const meaning = (name, ok, detail) => (keywordOnly ? console.log(`SKIP  ${name}  (no embeddings)`) : check(name, ok, detail));
 
 const transport = new StdioClientTransport({ command: process.execPath, args: ['--disable-warning=ExperimentalWarning', cli, 'stdio', '--env', envFile, '--client', 'e2e-stdio'], stderr: 'pipe' });
 let stderr = '';
@@ -31,12 +34,12 @@ check('pinned memories come first', ctx.indexOf('Never run database migrations')
 check('other projects stay out', !ctx.includes('goose'));
 
 const byMeaning = text(await client.callTool({ name: 'recall', arguments: { query: 'how should I represent money amounts?', project: 'acme-shop' } }));
-check('recall finds by meaning (no shared keyword with "integer cents")', byMeaning.split('\n').slice(2, 4).join(' ').includes('integer cents'), byMeaning.split('\n')[2]?.slice(0, 90));
+meaning('recall finds by meaning (no shared keyword with "integer cents")', byMeaning.split('\n').slice(2, 4).join(' ').includes('integer cents'), byMeaning.split('\n')[2]?.slice(0, 90));
 
 const saved = text(await client.callTool({ name: 'remember', arguments: { text: 'The staging site is at staging.acme-shop.test and resets every night.', kind: 'fact', project: 'acme-shop' } }));
 check('remember saves a new memory', /^Saved as #\d+/.test(saved), saved);
 const para = text(await client.callTool({ name: 'remember', arguments: { text: 'In this repository we use pnpm instead of npm; run pnpm test before you commit.', kind: 'instruction', project: 'acme-shop' } }));
-check('a paraphrase of an existing memory updates it instead of duplicating', para.startsWith('Updated similar memory'), para.slice(0, 120));
+meaning('a paraphrase of an existing memory updates it instead of duplicating', para.startsWith('Updated similar memory'), para.slice(0, 120));
 
 const secret = await client.callTool({ name: 'remember', arguments: { text: 'Stripe live key is sk_live_51HxAbCdEfGhIjKlMnOpQrStUv' } });
 check('a secret is refused', secret.isError === true && /never stores secrets/.test(text(secret)));

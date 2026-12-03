@@ -1,0 +1,16 @@
+services:
+  omnibride:
+    build: .
+    image: omnibride:latest
+    restart: unless-stopped
+    # Only reachable from this computer. Tools connect over HTTP with a token (Connect a tool page).
+    ports:
+      - "127.0.0.1:3930:3930"
+    env_file:
+      - path: .env
+        required: false
+    volumes:
+      - omnibride-data:/data
+
+volumes:
+  omnibride-data:

@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { serve as listen } from '@hono/node-server';
 import { serveStatic } from '@hono/node-server/serve-static';
 import { existsSync, readFileSync } from 'node:fs';
@@ -38,7 +39,9 @@ export async function serve(config: Config): Promise<void> {
   const indexHtml = existsSync(join(webDir, 'index.html')) ? readFileSync(join(webDir, 'index.html'), 'utf8') : null;
   const CSP = "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'self'";
 
-  const app = createApp({ db, config, store }, (app) => {
+  // First run: a one-time code for creating the owner from another computer (printed below, never stored).
+  const setupCode = (db.prepare('SELECT count(*) AS n FROM users').get() as { n: number }).n === 0 ? randomBytes(4).toString('hex').toUpperCase() : null;
+  const app = createApp({ db, config, store, setupCode }, (app) => {
     if (!indexHtml) {
       app.get('/', (c) => c.text('Omnibride is running. Build the web page with "npm run build".'));
       return;
@@ -54,6 +57,7 @@ export async function serve(config: Config): Promise<void> {
 
   const server = listen({ fetch: app.fetch, port: config.port, hostname: process.env.HOST ?? '127.0.0.1' }, (info) => {
     console.log(`Omnibride listening on http://localhost:${info.port} (MCP at /mcp). Memories: ${config.dataDir}`);
+    if (setupCode) console.log(`First run: open the page to create the owner account. From another computer you will need this setup code: ${setupCode}`);
     console.log(config.embed ? `Search: keywords + meaning (${config.embed.model}).` : 'Search: keywords. Set EMBED_BASE_URL and EMBED_MODEL for meaning-based search too.');
   });
 

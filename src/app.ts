@@ -10,7 +10,7 @@ import { memoryRoutes } from './routes/memories.js';
 import { adminRoutes } from './routes/admin.js';
 import { mcpRoutes } from './mcp/http.js';
 
-export type AppDeps = { db: Db; config: Config; store: StoreDeps };
+export type AppDeps = { db: Db; config: Config; store: StoreDeps; setupCode?: string | null };
 export type AppEnv = { Variables: { deps: AppDeps; user: SessionUser } };
 
 export function createApp(deps: AppDeps, extra?: (app: Hono<AppEnv>) => void): Hono<AppEnv> {

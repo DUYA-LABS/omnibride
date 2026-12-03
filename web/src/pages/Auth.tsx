@@ -1,4 +1,5 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
+import { get } from '../api';
 import { api, ApiError } from '../api';
 
 function AuthCard({ title, intro, children }: { title: string; intro: string; children: React.ReactNode }) {
@@ -20,13 +21,17 @@ function AuthCard({ title, intro, children }: { title: string; intro: string; ch
 export function Setup({ onDone }: { onDone: () => Promise<void> }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [needsCode, setNeedsCode] = useState(false);
+  useEffect(() => {
+    void get<{ needsCode?: boolean }>('/setup/status').then((s) => setNeedsCode(Boolean(s.needsCode))).catch(() => {});
+  }, []);
   const submit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
     setBusy(true);
     setError(null);
     try {
-      await api('POST', '/setup', { name: f.get('name'), email: f.get('email'), password: f.get('password') });
+      await api('POST', '/setup', { name: f.get('name'), email: f.get('email'), password: f.get('password'), setupCode: f.get('setupCode') ?? undefined });
       await onDone();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Setup failed');
@@ -39,6 +44,13 @@ export function Setup({ onDone }: { onDone: () => Promise<void> }) {
         <label>Your name<input name="name" required autoComplete="name" /></label>
         <label>Email<input name="email" type="email" required autoComplete="email" /></label>
         <label>Password<input name="password" type="password" required minLength={10} autoComplete="new-password" /><small className="muted">At least 10 characters.</small></label>
+        {needsCode && (
+          <label>
+            Setup code
+            <input name="setupCode" required autoComplete="off" spellCheck={false} />
+            <small className="muted">Printed in Omnibride's log when it started (for Docker: docker compose logs). Needed because you are not on the computer it runs on.</small>
+          </label>
+        )}
         {error && <p className="error" role="alert">{error}</p>}
         <button className="primary" disabled={busy}>{busy ? 'Creating…' : 'Create account'}</button>
       </form>

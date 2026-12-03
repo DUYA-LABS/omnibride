@@ -14,11 +14,11 @@ describe('passwords', () => {
 describe('setup and sign-in', () => {
   it('reports needsOwner, allows setup once, then 409', async () => {
     const t = testApp();
-    expect(await (await t.call('GET', '/api/setup/status')).json()).toEqual({ needsOwner: true });
+    expect(await (await t.call('GET', '/api/setup/status')).json()).toEqual({ needsOwner: true, needsCode: false });
     await withOwner(t);
     const again = await t.call('POST', '/api/setup', { email: 'x@example.com', name: 'X', password: 'another long pass' });
     expect(again.status).toBe(409);
-    expect(await (await t.call('GET', '/api/setup/status')).json()).toEqual({ needsOwner: false });
+    expect(await (await t.call('GET', '/api/setup/status')).json()).toEqual({ needsOwner: false, needsCode: false });
   });
 
   it('rejects short passwords at setup', async () => {

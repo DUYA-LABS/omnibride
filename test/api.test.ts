@@ -132,3 +132,15 @@ describe('client address behind a proxy', () => {
     expect(await tries(false)).toBe(429);
   });
 });
+
+describe('first-run setup code', () => {
+  it('creating the owner from another computer needs the code printed in the log', async () => {
+    const t = testApp({ setupCode: 'AB12CD34' });
+    // app.request has no socket, so it counts as "another computer".
+    expect(await (await t.call('GET', '/api/setup/status')).json()).toEqual({ needsOwner: true, needsCode: true });
+    const owner = { email: 'owner@example.com', name: 'Owner', password: 'correct horse battery' };
+    expect((await t.call('POST', '/api/setup', owner)).status).toBe(403);
+    expect((await t.call('POST', '/api/setup', { ...owner, setupCode: 'WRONG000' })).status).toBe(403);
+    expect((await t.call('POST', '/api/setup', { ...owner, setupCode: 'ab12cd34' })).status).toBe(201);
+  });
+});

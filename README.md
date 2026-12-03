@@ -86,7 +86,12 @@ If the service is down, memories are still saved and searched by keyword, and th
 
 ```bash
 docker compose up -d --build     # web page on http://localhost:3930, data in a volume
+docker compose logs omnibride    # shows the one-time setup code for creating your account
 ```
+
+The compose file publishes the port on 127.0.0.1 only. Creating the owner account from anywhere other than the
+computer Omnibride runs on (Docker counts as elsewhere) needs the setup code from the log, so nobody else on your
+network can claim a fresh install.
 
 Tools then connect over HTTP with a token from the **Connect a tool** page, because they cannot start a process
 inside the container.

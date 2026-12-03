@@ -1,7 +1,7 @@
 import { Hono, type Context } from 'hono';
 import { getCookie, setCookie, deleteCookie } from 'hono/cookie';
 import { getConnInfo } from '@hono/node-server/conninfo';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { isIP } from 'node:net';
 import { z } from 'zod';
 import type { AppEnv } from '../app.js';
@@ -34,14 +34,40 @@ const getDummyHash = () => (dummyHash ??= hashPassword('placeholder-password-for
 
 export const authRoutes = new Hono<AppEnv>();
 
+/**
+ * On a fresh install anyone who can reach the page could create the owner, so creating it from another
+ * computer (or through a proxy, or from Docker's network) needs the one-time code printed in the log.
+ * Setting up from this computer itself does not.
+ */
+function needsSetupCode(c: Context<AppEnv>): boolean {
+  if (!c.var.deps.setupCode) return false;
+  if (c.var.deps.config.trustProxy) return true; // the proxy's own connection looks local
+  let peer = '';
+  try {
+    peer = getConnInfo(c).remote.address ?? '';
+  } catch {
+    return true;
+  }
+  return !['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(peer);
+}
+
+const sameCode = (a: string, b: string) => {
+  const x = Buffer.from(a.trim().toUpperCase());
+  const y = Buffer.from(b);
+  return x.length === y.length && timingSafeEqual(x, y);
+};
+
 authRoutes.get('/setup/status', (c) => {
   const n = c.var.deps.db.prepare('SELECT count(*) AS n FROM users').get() as { n: number };
-  return c.json({ needsOwner: n.n === 0 });
+  return c.json({ needsOwner: n.n === 0, needsCode: n.n === 0 && needsSetupCode(c) });
 });
 
 authRoutes.post('/setup', async (c) => {
   const { db } = c.var.deps;
-  const input = await body(c, z.object({ email, name, password }));
+  const input = await body(c, z.object({ email, name, password, setupCode: z.string().max(40).optional() }));
+  if (needsSetupCode(c) && !sameCode(input.setupCode ?? '', c.var.deps.setupCode!)) {
+    throw new HttpError(403, 'Enter the setup code printed in Omnibride\'s log when it started.');
+  }
   const hash = await hashPassword(input.password);
   // Count and insert in one transaction so two simultaneous setups cannot both create an owner.
   const id = tx(db, () => {

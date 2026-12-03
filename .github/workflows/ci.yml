@@ -28,7 +28,7 @@ jobs:
       - run: docker build -t omnibride:ci .
       - name: Container starts and answers health checks
         run: |
-          docker run -d --name ob -p 3930:3930 omnibride:ci
+          docker run -d --name ob -p 127.0.0.1:3930:3930 omnibride:ci
           for i in $(seq 1 30); do curl -sf localhost:3930/api/health && exit 0; sleep 2; done
           docker logs ob; exit 1
       - name: Demo loads inside the container

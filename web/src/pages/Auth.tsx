@@ -34,7 +34,7 @@ export function Setup({ onDone }: { onDone: () => Promise<void> }) {
     }
   };
   return (
-    <AuthCard title="Create the owner account" intro="This is the first run. The owner manages brands, AI assistants and other people.">
+    <AuthCard title="Create the owner account" intro="This is the first run. The owner manages memories, connected tools and other people.">
       <form onSubmit={submit} className="stack">
         <label>Your name<input name="name" required autoComplete="name" /></label>
         <label>Email<input name="email" type="email" required autoComplete="email" /></label>

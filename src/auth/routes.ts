@@ -24,6 +24,8 @@ const MAX_FAILED_ANY_ADDRESS = 30;
 // emails (not attempts) means people behind a shared proxy mistyping their own password never trip it, and
 // browsers that signed in before stay exempt, so a deliberate trip only pauses new-browser sign-ins.
 const MAX_EMAILS_PER_ADDRESS = 10;
+// And a cap on all failed attempts from one address, so the distinct-email rule never raises the number of guesses.
+const MAX_FAILED_PER_ADDRESS = 50;
 const WINDOW_MS = 15 * 60_000;
 
 // Checked against when the email is unknown, so "no such user" takes as long as "wrong password".
@@ -60,7 +62,7 @@ authRoutes.post('/login', async (c) => {
   const ip = clientIp(c);
   const fromHere = db.prepare('SELECT count(*) AS n FROM login_attempts WHERE email = ? AND ip = ? AND at > ?').get(input.email, ip, since) as { n: number };
   const fromAnywhere = db.prepare('SELECT count(*) AS n FROM login_attempts WHERE email = ? AND at > ?').get(input.email, since) as { n: number };
-  const fromAddress = db.prepare('SELECT count(DISTINCT email) AS n FROM login_attempts WHERE ip = ? AND at > ?').get(ip, since) as { n: number };
+  const fromAddress = db.prepare('SELECT count(DISTINCT email) AS emails, count(*) AS n FROM login_attempts WHERE ip = ? AND at > ?').get(ip, since) as { emails: number; n: number };
   const user = db.prepare('SELECT id, password_hash, disabled_at FROM users WHERE email = ?').get(input.email) as
     | { id: number; password_hash: string; disabled_at: string | null }
     | undefined;
@@ -70,7 +72,7 @@ authRoutes.post('/login', async (c) => {
   const knownDevice = user ? isKnownDevice(db, user.id, deviceToken) : false;
   const deviceHash = knownDevice && deviceToken ? hashToken(deviceToken) : null;
   const fromDevice = deviceHash ? (db.prepare('SELECT count(*) AS n FROM login_attempts WHERE device = ? AND at > ?').get(deviceHash, since) as { n: number }).n : 0;
-  if (fromHere.n >= MAX_FAILED || fromDevice >= MAX_FAILED || (!knownDevice && (fromAnywhere.n >= MAX_FAILED_ANY_ADDRESS || fromAddress.n >= MAX_EMAILS_PER_ADDRESS))) {
+  if (fromHere.n >= MAX_FAILED || fromDevice >= MAX_FAILED || (!knownDevice && (fromAnywhere.n >= MAX_FAILED_ANY_ADDRESS || fromAddress.emails >= MAX_EMAILS_PER_ADDRESS || fromAddress.n >= MAX_FAILED_PER_ADDRESS))) {
     throw new HttpError(429, 'Too many failed sign-in attempts. Try again in 15 minutes.');
   }
 

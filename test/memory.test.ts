@@ -14,6 +14,14 @@ describe('secret guard', () => {
     ['set PASSWORD=Sup3rS3cret! in the env', 'password'],
     ['use eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U', 'JWT'],
     ['the value is Xk9mP2qR7vL4nT8wZ3bY6cF1hJ5dG0sA', 'random token'],
+    ['DB_PASSWORD=SuperSecret123', 'password'],
+    ['POSTGRES_PASSWORD=hunter2hunter2', 'password'],
+    ['JWT_SECRET=mysecretvalue99', 'password'],
+    ['MY_SERVICE_API_KEY=abcd1234efgh', 'password'],
+    ['AWS_SECRET_ACCESS_KEY=wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY', 'password'],
+    ['token: 9f8e7d6c5b4a39281706f5e4d3c2b1a0ffeeddcc', 'password'],
+    ['gitlab glpat-AbCdEfGhIjKlMnOpQrStUv', 'gitlab'],
+    ['curl -H "Authorization: Bearer abcDEF123ghiJKL456mnoPQR789"', 'bearer'],
   ])('refuses %s', (text, what) => {
     expect(findSecret(text)?.toLowerCase()).toContain(what.toLowerCase().split(' ')[0]);
   });
@@ -25,6 +33,15 @@ describe('secret guard', () => {
     'Store passwords hashed with scrypt, never in plain text.',
     'The config file is C:/Users/dev/projects/acme-shop/.env.example',
     'Use the environment variable STRIPE_SECRET_KEY for the key; never hard-code it.',
+    'The config type has api_key: string and timeout: number',
+    'Read the key with api_key = os.environ["OPENAI_API_KEY"], never hard-code it',
+    'password: required, min 10 characters',
+    'Set secret: process.env.SESSION_SECRET in the Hono app',
+    'pwd: /home/me/code',
+    'The hook is useInfiniteDashboardQueryV2WithPagination.',
+    'Rename ProcessPaymentWebhookHandlerForStripeV2Events2024 to something shorter.',
+    'Cache keys look like tenantId:userId:ReportType2024QuarterlySummaryV3',
+    'Set DATABASE_URL= in compose; the token field is <your token here>.',
   ])('allows ordinary text: %s', (text) => {
     expect(findSecret(text)).toBeNull();
   });

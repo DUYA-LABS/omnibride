@@ -42,6 +42,11 @@ export const authRoutes = new Hono<AppEnv>();
 function needsSetupCode(c: Context<AppEnv>): boolean {
   if (!c.var.deps.setupCode) return false;
   if (c.var.deps.config.trustProxy) return true; // the proxy's own connection looks local
+  // A reverse proxy on this computer also connects from 127.0.0.1, so the exemption needs a direct request:
+  // no forwarding headers, addressed to localhost.
+  if (['x-forwarded-for', 'forwarded', 'x-real-ip', 'x-forwarded-host'].some((h) => c.req.header(h))) return true;
+  const host = (c.req.header('host') ?? '').replace(/:\d+$/, '').toLowerCase();
+  if (!['localhost', '127.0.0.1', '[::1]'].includes(host)) return true;
   let peer = '';
   try {
     peer = getConnInfo(c).remote.address ?? '';
@@ -50,6 +55,10 @@ function needsSetupCode(c: Context<AppEnv>): boolean {
   }
   return !['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(peer);
 }
+
+// Wrong setup codes since start, per running app. After 10 the code is thrown away; a restart prints a new one.
+const setupCodeFailures = new WeakMap<object, number>();
+const MAX_SETUP_CODE_FAILURES = 10;
 
 const sameCode = (a: string, b: string) => {
   const x = Buffer.from(a.trim().toUpperCase());
@@ -65,7 +74,11 @@ authRoutes.get('/setup/status', (c) => {
 authRoutes.post('/setup', async (c) => {
   const { db } = c.var.deps;
   const input = await body(c, z.object({ email, name, password, setupCode: z.string().max(40).optional() }));
-  if (needsSetupCode(c) && !sameCode(input.setupCode ?? '', c.var.deps.setupCode!)) {
+  const failures = setupCodeFailures.get(c.var.deps) ?? 0;
+  if (needsSetupCode(c) && (failures >= MAX_SETUP_CODE_FAILURES || !sameCode(input.setupCode ?? '', c.var.deps.setupCode!))) {
+    setupCodeFailures.set(c.var.deps, failures + 1);
+    if (failures + 1 === MAX_SETUP_CODE_FAILURES) console.error('Too many wrong setup codes: the setup code is disabled. Restart to get a new one.');
+    if (failures + 1 >= MAX_SETUP_CODE_FAILURES) throw new HttpError(429, 'Too many wrong setup codes. Restart the app to get a new code.');
     throw new HttpError(403, 'Enter the setup code printed in Omnibride\'s log when it started.');
   }
   const hash = await hashPassword(input.password);

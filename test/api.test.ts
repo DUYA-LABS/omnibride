@@ -144,3 +144,15 @@ describe('first-run setup code', () => {
     expect((await t.call('POST', '/api/setup', { ...owner, setupCode: 'ab12cd34' })).status).toBe(201);
   });
 });
+
+describe('setup code hardening', () => {
+  it('a local reverse proxy (forwarding headers, other Host) does not get the local exemption, and 10 wrong codes disable it', async () => {
+    const t = testApp({ setupCode: 'ABCDEFGHJKMN' });
+    const status = await (await t.call('GET', '/api/setup/status', undefined, { 'x-forwarded-for': '203.0.113.9' })).json();
+    expect(status).toMatchObject({ needsCode: true });
+    const owner = { email: 'owner@example.com', name: 'Owner', password: 'correct horse battery' };
+    for (let i = 0; i < 9; i++) expect((await t.call('POST', '/api/setup', { ...owner, setupCode: 'WRONGWRONG00' })).status).toBe(403);
+    expect((await t.call('POST', '/api/setup', { ...owner, setupCode: 'WRONGWRONG00' })).status).toBe(429);
+    expect((await t.call('POST', '/api/setup', { ...owner, setupCode: 'ABCDEFGHJKMN' })).status).toBe(429);
+  });
+});

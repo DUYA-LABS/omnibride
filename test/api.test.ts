@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { splitNotes } from '../src/routes/memories.js';
-import { testApp, withOwner } from './helpers.js';
+import { testApp, testConfig, withOwner } from './helpers.js';
+import { loadConfig } from '../src/config.js';
 
 const json = async <T = Record<string, unknown>>(r: Response) => (await r.json()) as T;
 
@@ -79,5 +80,38 @@ describe('status', () => {
   it('reports the search mode and the MCP address, without keys', async () => {
     const t = await withOwner(testApp());
     expect(await json(await t.call('GET', '/api/status'))).toMatchObject({ memories: 0, search: { mode: 'keyword' }, mcpUrl: 'http://localhost:3930/mcp' });
+  });
+});
+
+describe('DNS rebinding and password spraying', () => {
+  it('refuses requests addressed to an unknown host name, even with a matching Origin, so a fresh install cannot be taken over', async () => {
+    const t = testApp();
+    const r = await t.app.request('http://evil.example:3930/api/setup', {
+      method: 'POST',
+      headers: { host: 'evil.example:3930', origin: 'http://evil.example:3930', 'content-type': 'application/json' },
+      body: JSON.stringify({ email: 'x@evil.example', name: 'X', password: 'correct horse battery' }),
+    });
+    expect(r.status).toBe(421);
+    expect((t.db.prepare('select count(*) n from users').get() as { n: number }).n).toBe(0);
+    const mcp = await t.app.request('http://evil.example:3930/mcp', { method: 'POST', headers: { host: 'evil.example:3930' }, body: '{}' });
+    expect(mcp.status).toBe(421);
+  });
+
+  it('accepts localhost, IP addresses, and names in ALLOWED_HOSTS or PUBLIC_URL', async () => {
+    const t = testApp({ config: testConfig({ allowedHosts: ['memory.lan'] }) });
+    for (const host of ['localhost:3930', '127.0.0.1:3930', '[::1]:3930', '192.168.1.20:3930', 'memory.lan']) {
+      expect((await t.app.request(`http://${host}/api/health`, { headers: { host } })).status, host).toBe(200);
+    }
+    expect(loadConfig({ PUBLIC_URL: 'https://mem.example.com/' }).allowedHosts).toEqual(['mem.example.com']);
+    expect(() => loadConfig({ PUBLIC_URL: 'not a url' })).toThrow(/PUBLIC_URL/);
+  });
+
+  it('limits failed sign-ins from one address across many emails', async () => {
+    const t = await withOwner(testApp());
+    await t.call('POST', '/api/logout');
+    t.setCookie('');
+    let last = 0;
+    for (let i = 0; i < 31; i++) last = (await t.call('POST', '/api/login', { email: `user${i}@example.com`, password: 'wrong password here' })).status;
+    expect(last).toBe(429);
   });
 });

@@ -1,3 +1,5 @@
+import { existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import type { AppEnv } from '../app.js';
@@ -11,6 +13,13 @@ import { newClientToken } from '../mcp/http.js';
 import { VERSION } from '../mcp/server.js';
 
 export const adminRoutes = new Hono<AppEnv>();
+
+/** The command a tool runs to start Omnibride over stdio on this machine (built: node dist/cli.js; dev: tsx src/cli.ts). */
+function stdioCommand(): { command: string; args: string[] } {
+  const built = fileURLToPath(new URL('../cli.js', import.meta.url));
+  if (existsSync(built)) return { command: process.execPath, args: [built, 'stdio'] };
+  return { command: 'npx', args: ['tsx', fileURLToPath(new URL('../cli.ts', import.meta.url)), 'stdio'] };
+}
 
 // ---------- projects ----------
 
@@ -124,5 +133,7 @@ adminRoutes.get('/status', requireUser(), (c) => {
     search: config.embed ? { mode: 'hybrid', model: config.embed.model, embedded: n(`SELECT count(*) AS n FROM memories WHERE deleted_at IS NULL AND embed_model IS NOT NULL`), waiting: n("SELECT count(*) AS n FROM jobs WHERE type = 'embed' AND status IN ('queued', 'running')") } : { mode: 'keyword' },
     contextBudget: config.contextBudget,
     mcpUrl: `${config.publicUrl ?? `http://localhost:${config.port}`}/mcp`,
+    stdio: stdioCommand(),
+    inDocker: existsSync('/.dockerenv'),
   });
 });

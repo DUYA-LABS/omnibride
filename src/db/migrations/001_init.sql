@@ -22,6 +22,7 @@ CREATE TABLE login_attempts (
   at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );
 CREATE INDEX login_attempts_email_at ON login_attempts (email, at);
+CREATE INDEX login_attempts_ip_at ON login_attempts (ip, at);
 CREATE TABLE known_devices (
   token_hash TEXT PRIMARY KEY,
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,

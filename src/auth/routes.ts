@@ -20,6 +20,8 @@ const name = z.string().trim().min(1).max(100);
 // higher limit that remembered browsers are exempt from, so a stranger cannot lock the owner out.
 const MAX_FAILED = 10;
 const MAX_FAILED_ANY_ADDRESS = 30;
+// Per address across every email: stops one address trying a few passwords on many accounts (spraying).
+const MAX_FAILED_PER_ADDRESS = 30;
 const WINDOW_MS = 15 * 60_000;
 
 // Checked against when the email is unknown, so "no such user" takes as long as "wrong password".
@@ -56,6 +58,7 @@ authRoutes.post('/login', async (c) => {
   const ip = clientIp(c);
   const fromHere = db.prepare('SELECT count(*) AS n FROM login_attempts WHERE email = ? AND ip = ? AND at > ?').get(input.email, ip, since) as { n: number };
   const fromAnywhere = db.prepare('SELECT count(*) AS n FROM login_attempts WHERE email = ? AND at > ?').get(input.email, since) as { n: number };
+  const fromAddress = db.prepare('SELECT count(*) AS n FROM login_attempts WHERE ip = ? AND at > ?').get(ip, since) as { n: number };
   const user = db.prepare('SELECT id, password_hash, disabled_at FROM users WHERE email = ?').get(input.email) as
     | { id: number; password_hash: string; disabled_at: string | null }
     | undefined;
@@ -65,7 +68,7 @@ authRoutes.post('/login', async (c) => {
   const knownDevice = user ? isKnownDevice(db, user.id, deviceToken) : false;
   const deviceHash = knownDevice && deviceToken ? hashToken(deviceToken) : null;
   const fromDevice = deviceHash ? (db.prepare('SELECT count(*) AS n FROM login_attempts WHERE device = ? AND at > ?').get(deviceHash, since) as { n: number }).n : 0;
-  if (fromHere.n >= MAX_FAILED || fromDevice >= MAX_FAILED || (fromAnywhere.n >= MAX_FAILED_ANY_ADDRESS && !knownDevice)) {
+  if (fromHere.n >= MAX_FAILED || fromDevice >= MAX_FAILED || (!knownDevice && (fromAnywhere.n >= MAX_FAILED_ANY_ADDRESS || fromAddress.n >= MAX_FAILED_PER_ADDRESS))) {
     throw new HttpError(429, 'Too many failed sign-in attempts. Try again in 15 minutes.');
   }
 

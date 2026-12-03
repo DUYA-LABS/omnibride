@@ -1,3 +1,4 @@
+import { isIP } from 'node:net';
 import { getCookie } from 'hono/cookie';
 import { createMiddleware } from 'hono/factory';
 import type { AppEnv } from '../app.js';
@@ -36,3 +37,27 @@ export const sameOrigin = createMiddleware<AppEnv>(async (c, next) => {
   }
   await next();
 });
+
+/**
+ * Only answers requests addressed to a name we expect. Without this, a website using DNS rebinding (its own
+ * domain pointed at 127.0.0.1) could talk to Omnibride from your browser with a matching Origin, and on a
+ * fresh install create the owner account. Rebinding needs a domain name, so IP addresses are always fine;
+ * names are: localhost, the PUBLIC_URL host, and anything in ALLOWED_HOSTS.
+ */
+export function allowedHosts(names: string[]) {
+  const allowed = new Set(['localhost', ...names.map((n) => n.toLowerCase())]);
+  return createMiddleware<AppEnv>(async (c, next) => {
+    const raw = c.req.header('host') ?? new URL(c.req.url).host;
+    let hostname = '';
+    try {
+      hostname = new URL(`http://${raw}`).hostname.toLowerCase();
+    } catch {
+      // Unparseable Host: refused below.
+    }
+    const ip = isIP(hostname.replace(/^\[|\]$/g, '')) !== 0;
+    if (!ip && !allowed.has(hostname) && !hostname.endsWith('.localhost')) {
+      return c.json({ error: `Requests for "${hostname || raw}" are not accepted. Add it to ALLOWED_HOSTS if this is how you reach Omnibride.` }, 421);
+    }
+    await next();
+  });
+}

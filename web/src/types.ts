@@ -28,5 +28,6 @@ export type Status = {
   contextBudget: number;
   mcpUrl: string;
   stdio: { command: string; args: string[] };
+  dataDir: string;
   inDocker: boolean;
 };

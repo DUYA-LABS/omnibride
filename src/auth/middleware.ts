@@ -23,7 +23,7 @@ export const sameOrigin = createMiddleware<AppEnv>(async (c, next) => {
   if (!['GET', 'HEAD', 'OPTIONS'].includes(c.req.method)) {
     const origin = c.req.header('origin');
     if (origin) {
-      const host = c.req.header('x-forwarded-host') ?? c.req.header('host') ?? new URL(c.req.url).host;
+      const host = (c.var.deps.config.trustProxy ? c.req.header('x-forwarded-host') : undefined) ?? c.req.header('host') ?? new URL(c.req.url).host;
       let originHost = '';
       try {
         originHost = new URL(origin).host;

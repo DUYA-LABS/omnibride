@@ -127,7 +127,7 @@ export function Connect() {
 
       <section className="card">
         <h2>On this computer <span className="badge">recommended</span></h2>
-        <p className="muted small">The tool starts Omnibride itself. No token needed: it runs as you and shares the same memories as this page.</p>
+        <p className="muted small">The tool starts Omnibride itself. No token needed: it runs as you and uses the same memories as this page{s ? <> (<code>{s.dataDir}</code>)</> : null}.</p>
         {s?.inDocker && <Notice kind="warning">Omnibride is running in Docker, so tools on your computer cannot start it directly. Use a token below instead.</Notice>}
         {s && <><p>{t.where}</p><Snippet text={t.stdio(s.stdio.command, s.stdio.args)} /></>}
       </section>

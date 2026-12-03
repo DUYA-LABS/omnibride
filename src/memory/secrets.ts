@@ -70,12 +70,21 @@ function randomLooking(tok: string): boolean {
 }
 
 export function findSecret(input: string): string | null {
-  // Anything longer is refused by the length limits anyway; scanning a bounded prefix keeps this fast on any input.
-  const text = input.length > 6000 ? input.slice(0, 6000) : input;
+  // Trimmed first, the same as the stored text, so the scanned part always covers everything that could be stored
+  // (stored text is at most 2,000 characters); the bound keeps this fast on any input.
+  const trimmed = input.trim();
+  const text = trimmed.length > 6000 ? trimmed.slice(0, 6000) : trimmed;
   for (const [re, what] of PATTERNS) if (re.test(text)) return what;
 
-  for (const m of text.matchAll(ASSIGNMENT)) {
-    if (KEY_NAME.test(m[1]!) && !harmlessValue(m[2]!)) return 'a password or key assignment';
+  // When a name is not key-like ("env: DB_PASSWORD=..."), scanning resumes right after that name, so its "value"
+  // is examined as a possible assignment of its own instead of being skipped.
+  const re = new RegExp(ASSIGNMENT.source, 'g');
+  for (let m = re.exec(text); m; m = re.exec(text)) {
+    if (KEY_NAME.test(m[1]!)) {
+      if (!harmlessValue(m[2]!)) return 'a password or key assignment';
+    } else {
+      re.lastIndex = m.index + m[1]!.length;
+    }
   }
 
   // A long random-looking token on its own (not a commit hash, which is lowercase hex without a key-like name).

@@ -79,7 +79,7 @@ try {
 
   await page.getByRole('link', { name: 'Connect a tool' }).click();
   await page.getByRole('heading', { name: 'Connect a tool' }).waitFor();
-  check('the Claude Code command is shown', /claude mcp add --scope user omnibride -- .*stdio --client claude-code/.test(await page.locator('.snippet').first().innerText()));
+  check('the Claude Code command is shown', /claude mcp add --scope user omnibride -- .*stdio .*--client claude-code/.test(await page.locator('.snippet').first().innerText()));
   await page.getByRole('tab', { name: 'Cursor' }).click();
   const cursorJson = await page.locator('.snippet pre').first().innerText();
   let parsed = null;

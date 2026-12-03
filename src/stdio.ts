@@ -3,6 +3,7 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import type { Config } from './config.js';
 import { openDb } from './db/index.js';
 import { storeDeps } from './memory/deps.js';
+import { purge } from './memory/store.js';
 import { createMcpServer } from './mcp/server.js';
 
 /**
@@ -13,6 +14,12 @@ import { createMcpServer } from './mcp/server.js';
 export async function runStdio(config: Config, client: string): Promise<void> {
   const name = client.trim().slice(0, 60) || 'stdio';
   const db = openDb(join(config.dataDir, 'omnibride.db'));
+  // Many people only ever run Omnibride through their tools, so the bin's 30-day erase happens here too.
+  try {
+    purge(db);
+  } catch (e) {
+    console.error('Cleanup skipped:', (e as Error).message);
+  }
   const server = createMcpServer(storeDeps(db, config), { name, canWrite: true });
   const transport = new StdioServerTransport();
   // Runs once: closing the server closes the transport, which would otherwise call this again (and again).

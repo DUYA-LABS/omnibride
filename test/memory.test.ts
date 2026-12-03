@@ -213,3 +213,13 @@ describe('secret guard edge cases', () => {
     expect(Date.now() - start).toBeLessThan(500);
   });
 });
+
+describe('secret guard: nothing hides behind other text', () => {
+  it.each([
+    'env: DB_PASSWORD=SuperSecret123',
+    'config.settings.db: password=hunter22x',
+    `${' '.repeat(7000)}DB_PASSWORD=SuperSecret123`,
+  ])('refuses %s', (t) => {
+    expect(findSecret(t)).not.toBeNull();
+  });
+});

@@ -100,10 +100,10 @@ function ProjectRow({ p, owner, act }: { p: Project; owner: boolean; act: (fn: (
       )}
       {owner && confirming && (
         <div className="confirm" role="group" aria-label={`Delete ${p.name}`}>
-          <p>Delete <strong>{p.name}</strong>? Its memories can stay as global memories, or go to the bin.</p>
+          <p>Delete <strong>{p.name}</strong>? Its memories can become global (every tool in every project will then see them), or be erased permanently.</p>
           <div className="row">
-            <button onClick={() => void act(() => api('DELETE', `/projects/${p.id}`), 'Project deleted; its memories are now global.')}>Delete, keep memories</button>
-            <button className="danger" onClick={() => void act(() => api('DELETE', `/projects/${p.id}?memories=delete`), 'Project deleted; its memories are in the bin for 30 days.')}>Delete with memories</button>
+            <button onClick={() => void act(() => api('DELETE', `/projects/${p.id}`), 'Project deleted; its memories are now global.')}>Delete, make memories global</button>
+            <button className="danger" onClick={() => void act(() => api('DELETE', `/projects/${p.id}?memories=delete`), 'Project and its memories deleted.')}>Erase its memories too</button>
             <button onClick={() => setConfirming(false)}>Cancel</button>
           </div>
         </div>

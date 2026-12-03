@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { api, ApiError } from '../api';
+import { api, ApiError, get } from '../api';
 import { timeAgo, useApi } from '../hooks';
 import { useSession } from '../session';
 import { Link } from '../router';
@@ -18,7 +18,9 @@ export function Memories() {
   const [kind, setKind] = useState('');
   const [pinned, setPinned] = useState(false);
   const [bin, setBin] = useState(false);
-  const [limit, setLimit] = useState(PAGE);
+  // Later pages, appended by "Show more" (fetched by offset, so the list can grow past any page size).
+  const [more, setMore] = useState<Memory[]>([]);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [msg, setMsg] = useState<{ kind: 'success' | 'error' | 'info'; text: string } | null>(null);
   const [adding, setAdding] = useState(false);
 
@@ -27,18 +29,34 @@ export function Memories() {
     const id = window.setTimeout(() => setQuery(q.trim()), 250);
     return () => window.clearTimeout(id);
   }, [q]);
-  useEffect(() => setLimit(PAGE), [query, project, kind, pinned, bin]);
+  useEffect(() => setMore([]), [query, project, kind, pinned, bin]);
 
-  const path = useMemo(() => {
-    const p = new URLSearchParams({ limit: String(limit) });
+  const params = useMemo(() => {
+    const p = new URLSearchParams();
     if (query) p.set('q', query);
     if (project) p.set('project', project);
     if (kind) p.set('kind', kind);
     if (pinned) p.set('pinned', '1');
     if (bin) p.set('deleted', '1');
-    return `/memories?${p}`;
-  }, [query, project, kind, pinned, bin, limit]);
-  const list = useApi<MemoryList>(path);
+    return p.toString();
+  }, [query, project, kind, pinned, bin]);
+  const list = useApi<MemoryList>(`/memories?limit=${PAGE}&${params}`);
+  const shown = useMemo(() => {
+    const first = list.data?.memories ?? [];
+    const seen = new Set(first.map((m) => m.id));
+    return [...first, ...more.filter((m) => !seen.has(m.id))];
+  }, [list.data, more]);
+  const loadMore = async () => {
+    setLoadingMore(true);
+    try {
+      const next = await get<MemoryList>(`/memories?limit=${PAGE}&offset=${shown.length}&${params}`);
+      setMore((m) => [...m, ...next.memories]);
+    } catch (e) {
+      setMsg({ kind: 'error', text: e instanceof ApiError ? e.message : 'Could not load more' });
+    } finally {
+      setLoadingMore(false);
+    }
+  };
   const projects = useApi<{ projects: Project[] }>('/projects');
   const filtered = Boolean(query || project || kind || pinned);
 
@@ -48,8 +66,10 @@ export function Memories() {
       await fn();
       setMsg({ kind: 'success', text: ok });
       await Promise.all([list.reload(), projects.reload()]);
+      return true;
     } catch (e) {
       setMsg({ kind: 'error', text: e instanceof ApiError ? e.message : 'Something went wrong' });
+      return false;
     }
   };
 
@@ -112,12 +132,12 @@ export function Memories() {
         <>
           <p className="muted small" aria-live="polite">{list.data.total} {list.data.total === 1 ? 'memory' : 'memories'}</p>
           <ul className="memories">
-            {list.data.memories.map((m) => (
+            {shown.map((m) => (
               <MemoryRow key={m.id} m={m} owner={owner} projects={projects.data?.projects ?? []} act={act} />
             ))}
           </ul>
-          {list.data.total > list.data.memories.length && (
-            <button className="more" onClick={() => setLimit((l) => l + PAGE)} disabled={list.loading}>Show more</button>
+          {list.data.total > shown.length && (
+            <button className="more" onClick={() => void loadMore()} disabled={loadingMore}>{loadingMore ? 'Loading…' : 'Show more'}</button>
           )}
         </>
       )}
@@ -134,13 +154,18 @@ function AddMemory({ projects, onDone }: { projects: Project[]; onDone: (text: s
     const f = new FormData(form);
     setBusy(true);
     try {
-      const r = await api<{ status: 'saved' | 'updated' | 'unchanged'; memory: Memory }>('POST', '/memories', {
+      const r = await api<{ status: 'saved' | 'updated' | 'unchanged'; memory: Memory; replaced?: string }>('POST', '/memories', {
         text: String(f.get('text')),
         kind: String(f.get('kind')),
         project: String(f.get('project') ?? '').trim() || undefined,
         pinned: f.get('pinned') === 'on',
       });
-      onDone(r.status === 'saved' ? 'Saved.' : r.status === 'updated' ? 'A very similar memory existed, so it was updated instead of adding a duplicate.' : 'That memory is already saved.', r.status === 'saved' ? 'success' : 'info');
+      onDone(
+        r.status === 'saved' ? 'Saved.'
+          : r.status === 'updated' ? `This replaced a very similar memory: "${r.replaced}". If that was a different thing, restore it from the bin.`
+          : 'That memory is already saved.',
+        r.status === 'saved' ? 'success' : 'info',
+      );
       form.reset();
     } catch (err) {
       onDone(err instanceof ApiError ? err.message : 'Something went wrong', 'error');
@@ -171,15 +196,15 @@ function AddMemory({ projects, onDone }: { projects: Project[]; onDone: (text: s
   );
 }
 
-function MemoryRow({ m, owner, projects, act }: { m: Memory; owner: boolean; projects: Project[]; act: (fn: () => Promise<unknown>, ok: string) => Promise<void> }) {
+function MemoryRow({ m, owner, projects, act }: { m: Memory; owner: boolean; projects: Project[]; act: (fn: () => Promise<unknown>, ok: string) => Promise<boolean> }) {
   const [editing, setEditing] = useState(false);
   const deleted = Boolean(m.deleted_at);
   const save = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
     const projectName = String(f.get('project') ?? '').trim();
-    await act(() => api('PATCH', `/memories/${m.id}`, { text: String(f.get('text')), kind: String(f.get('kind')), project: projectName || null }), 'Saved.');
-    setEditing(false);
+    // The form stays open (with your text) if saving fails, e.g. when the text was refused.
+    if (await act(() => api('PATCH', `/memories/${m.id}`, { text: String(f.get('text')), kind: String(f.get('kind')), project: projectName || null }), 'Saved.')) setEditing(false);
   };
   return (
     <li className={`memory${m.pinned ? ' pinned' : ''}`}>

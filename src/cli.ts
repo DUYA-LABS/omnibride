@@ -34,7 +34,7 @@ function settings(useCwd: boolean): Config {
     const dir = process.env.DATA_DIR;
     if (dir && !isAbsolute(dir)) process.env.DATA_DIR = resolve(dirname(resolve(file)), dir);
   }
-  return loadConfig(process.env);
+  return { ...loadConfig(process.env), envFile: file ? resolve(file) : null };
 }
 
 

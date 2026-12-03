@@ -19,6 +19,8 @@ export type Config = {
   embed: EmbedConfig | null;
   /** Most characters get_context returns, however many memories there are. */
   contextBudget: number;
+  /** The settings file this process loaded (so tools can be pointed at the same one). */
+  envFile?: string | null;
 };
 
 const opt = z.string().trim().min(1).optional();

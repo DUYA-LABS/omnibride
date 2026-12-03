@@ -24,6 +24,8 @@ function migrate(db: Db): void {
     if (done.has(f)) continue;
     const sql = readFileSync(migrationsDir + f, 'utf8');
     tx(db, () => {
+      // Several processes (the server and one per tool) may start together; whoever got the lock second skips it.
+      if (db.prepare('SELECT 1 FROM schema_migrations WHERE name = ?').get(f)) return;
       db.exec(sql);
       db.prepare('INSERT INTO schema_migrations (name, applied_at) VALUES (?, ?)').run(f, new Date().toISOString());
     });

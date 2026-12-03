@@ -149,7 +149,7 @@ memoryRoutes.post('/import', requireUser('owner'), async (c) => {
       for (const p of parsed.data.projects) {
         db.prepare('INSERT INTO projects (name) VALUES (?) ON CONFLICT (name) DO NOTHING').run(p.name);
         const pid = (db.prepare('SELECT id FROM projects WHERE name = ?').get(p.name) as { id: number }).id;
-        for (const r of p.roots) db.prepare('INSERT INTO project_roots (project_id, path) VALUES (?, ?) ON CONFLICT (path) DO NOTHING').run(pid, normRoot(r));
+        for (const r of p.roots.map(normRoot).filter((x) => x.length > 1)) db.prepare('INSERT INTO project_roots (project_id, path) VALUES (?, ?) ON CONFLICT (path) DO NOTHING').run(pid, r);
       }
     });
     items = parsed.data.memories.map((m) => ({ text: m.text, kind: m.kind, project: m.project ?? undefined, tags: m.tags, pinned: m.pinned }));

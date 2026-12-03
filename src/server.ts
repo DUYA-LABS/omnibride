@@ -18,6 +18,7 @@ export async function serve(config: Config): Promise<void> {
 
   // Only the server runs background jobs: embedding memories saved while the embedding service was down,
   // and re-embedding everything after the model changes.
+  purge(db); // also on start, so the bin empties even when the server never runs for 6 hours
   const runner = startRunner(db, { embed: async (p) => embedJob(store, Number(p.memoryId)) }, { concurrency: 1 });
   if (config.embed) {
     db.prepare("DELETE FROM jobs WHERE type = 'embed' AND status IN ('queued', 'dead')").run();

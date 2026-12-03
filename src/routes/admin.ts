@@ -15,10 +15,12 @@ import { VERSION } from '../mcp/server.js';
 export const adminRoutes = new Hono<AppEnv>();
 
 /** The command a tool runs to start Omnibride over stdio on this machine (built: node dist/cli.js; dev: tsx src/cli.ts). */
-function stdioCommand(): { command: string; args: string[] } {
+function stdioCommand(envFile: string | null | undefined): { command: string; args: string[] } {
+  // Tools must read the same settings (and so the same database) as this server.
+  const env = envFile ? ['--env', envFile] : [];
   const built = fileURLToPath(new URL('../cli.js', import.meta.url));
-  if (existsSync(built)) return { command: process.execPath, args: [built, 'stdio'] };
-  return { command: 'npx', args: ['tsx', fileURLToPath(new URL('../cli.ts', import.meta.url)), 'stdio'] };
+  if (existsSync(built)) return { command: process.execPath, args: [built, 'stdio', ...env] };
+  return { command: 'npx', args: ['tsx', fileURLToPath(new URL('../cli.ts', import.meta.url)), 'stdio', ...env] };
 }
 
 // ---------- projects ----------
@@ -30,7 +32,8 @@ const ProjectInput = z.object({
 
 function saveRoots(c: { var: AppEnv['Variables'] }, projectId: number, roots: string[]) {
   const { db } = c.var.deps;
-  const wanted = [...new Set(roots.map(normPath).filter(Boolean))];
+  // A bare "/" would match every folder, so it is never a project root.
+  const wanted = [...new Set(roots.map(normPath).filter((p) => p.length > 1 && !/^[a-z]:$/.test(p)))];
   for (const path of wanted) {
     const other = db.prepare('SELECT p.name FROM project_roots r JOIN projects p ON p.id = r.project_id WHERE r.path = ? AND r.project_id != ?').get(path, projectId) as { name: string } | undefined;
     if (other) throw new HttpError(409, `The folder ${path} already belongs to project "${other.name}".`);
@@ -75,7 +78,9 @@ adminRoutes.delete('/projects/:id', requireUser('owner'), (c) => {
   const { db } = c.var.deps;
   const deleteMemories = c.req.query('memories') === 'delete';
   const r = tx(db, () => {
-    if (deleteMemories) db.prepare("UPDATE memories SET deleted_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), project_id = NULL WHERE project_id = ? AND deleted_at IS NULL").run(id);
+    // Memories already in the bin belong to this project only; restoring them later as global would leak them into
+    // every project, so they are erased with it. With ?memories=delete the live ones are erased too.
+    db.prepare(`DELETE FROM memories WHERE project_id = ? ${deleteMemories ? '' : 'AND deleted_at IS NOT NULL'}`).run(id);
     db.prepare('UPDATE memories SET project_id = NULL WHERE project_id = ?').run(id);
     return db.prepare('DELETE FROM projects WHERE id = ?').run(id);
   });
@@ -133,7 +138,8 @@ adminRoutes.get('/status', requireUser(), (c) => {
     search: config.embed ? { mode: 'hybrid', model: config.embed.model, embedded: n(`SELECT count(*) AS n FROM memories WHERE deleted_at IS NULL AND embed_model IS NOT NULL`), waiting: n("SELECT count(*) AS n FROM jobs WHERE type = 'embed' AND status IN ('queued', 'running')") } : { mode: 'keyword' },
     contextBudget: config.contextBudget,
     mcpUrl: `${config.publicUrl ?? `http://localhost:${config.port}`}/mcp`,
-    stdio: stdioCommand(),
+    stdio: stdioCommand(config.envFile),
+    dataDir: config.dataDir,
     inDocker: existsSync('/.dockerenv'),
   });
 });

@@ -54,7 +54,7 @@ export function Memories() {
   };
 
   return (
-    <div className="page">
+    <div className="page medium">
       <div className="page-head">
         <div>
           <h1>{bin ? 'Bin' : 'Memories'}</h1>

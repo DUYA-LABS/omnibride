@@ -40,7 +40,7 @@ describe('remember', () => {
     expect(b.status).toBe('updated');
     const c = await remember(s, { text: 'this repo uses pnpm, not npm', kind: 'instruction', project: 'shop' }, me);
     expect(c.status).toBe('unchanged');
-    expect((s.db.prepare('select count(*) n from memories').get() as { n: number }).n).toBe(1);
+    expect((s.db.prepare('select count(*) n from memories').get() as { n: number }).n).toBe(1); // only case and punctuation changed: nothing binned
   });
 
   it('updates a near-duplicate (almost the same words) and reports what it replaced', async () => {
@@ -169,5 +169,17 @@ describe('changing and deleting', () => {
     s.db.prepare("update memories set deleted_at = '2000-01-01T00:00:00.000Z'").run();
     expect(purge(s.db).memories).toBe(1);
     expect((await recall(s, { query: 'node' }, me)).memories).toEqual([]);
+  });
+});
+
+describe('replacing a similar memory', () => {
+  it('keeps the older wording in the bin, so a wrong merge can be undone', async () => {
+    const s = testStore({ embedder: fakeEmbedder({ tuesdays: 'day', thursdays: 'day' }) });
+    const first = await remember(s, { text: 'Deploys go out on Tuesdays.' }, me);
+    const second = await remember(s, { text: 'Deploys go out on Thursdays.' }, me);
+    expect(second).toMatchObject({ status: 'updated', replaced: 'Deploys go out on Tuesdays.' });
+    expect(second.memory.id).toBe(first.memory.id);
+    const binned = s.db.prepare('select text, deleted_at from memories where deleted_at is not null').all() as { text: string }[];
+    expect(binned.map((b) => b.text)).toEqual(['Deploys go out on Tuesdays.']);
   });
 });

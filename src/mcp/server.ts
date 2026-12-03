@@ -104,7 +104,7 @@ export function createMcpServer(deps: StoreDeps, caller: Caller): McpServer {
         const r = await remember(deps, args, caller);
         const where = r.memory.project ? `project ${r.memory.project}` : 'global';
         if (r.status === 'unchanged') return text(`Already saved as #${r.memory.id} (${where}); nothing changed.`);
-        if (r.status === 'updated') return text(`Updated similar memory #${r.memory.id} (${where}). It said: "${r.replaced}"`);
+        if (r.status === 'updated') return text(`Updated similar memory #${r.memory.id} (${where}). It said: "${r.replaced}". If that was a different thing, the old wording is in the bin and the user can restore it.`);
         return text(`Saved as #${r.memory.id} (${where}).`);
       }),
   );

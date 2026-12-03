@@ -15,12 +15,15 @@ export async function runStdio(config: Config, client: string): Promise<void> {
   const db = openDb(join(config.dataDir, 'omnibride.db'));
   const server = createMcpServer(storeDeps(db, config), { name, canWrite: true });
   const transport = new StdioServerTransport();
+  // Runs once: closing the server closes the transport, which would otherwise call this again (and again).
+  let closed = false;
   const close = () => {
-    void server.close();
+    if (closed) return;
+    closed = true;
     db.close();
     process.exit(0);
   };
-  transport.onclose = close;
-  process.stdin.on('end', close);
   await server.connect(transport);
+  server.server.onclose = close;
+  process.stdin.on('end', close);
 }

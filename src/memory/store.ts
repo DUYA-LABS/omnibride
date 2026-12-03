@@ -135,6 +135,11 @@ export async function remember(deps: StoreDeps, raw: RememberInput, caller: Call
       const tags = [...new Set([...(JSON.parse(dup.tags) as string[]), ...input.tags])];
       const same = dup.text === input.text && tags.length === (JSON.parse(dup.tags) as string[]).length && (dup.pinned === 1 || !input.pinned);
       if (!same) {
+        // Close in meaning is not always the same thing ("deploys on Tuesdays" vs "on Thursdays" score 0.97), so the
+        // newer statement replaces the older one but the older wording goes to the bin, restorable for 30 days.
+        if (normText(dup.text) !== target) {
+          db.prepare("INSERT INTO memories (text, kind, project_id, tags, pinned, source, created_at, updated_at, deleted_at) SELECT text, kind, project_id, tags, pinned, source, created_at, updated_at, ? FROM memories WHERE id = ?").run(now(), dup.id);
+        }
         db.prepare(`UPDATE memories SET text = ?, kind = ?, tags = ?, pinned = max(pinned, ?), source = ?, updated_at = ?, embedding = ?, embed_model = ? WHERE id = ?`).run(
           input.text, input.kind, JSON.stringify(tags), input.pinned ? 1 : 0, caller.name, now(), vector ? toBlob(vector) : null, vector ? deps.embedder!.model : null, dup.id);
         if (!vector && deps.embedder) enqueue(db, 'embed', { memoryId: dup.id });

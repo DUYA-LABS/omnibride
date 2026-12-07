@@ -24,6 +24,13 @@ describe('MCP tools', () => {
     expect(tools.map((t) => t.name).sort()).toEqual(['forget', 'get_context', 'list_projects', 'recall', 'remember', 'update_memory']);
     expect(tools.find((t) => t.name === 'recall')!.annotations?.readOnlyHint).toBe(true);
     expect(tools.find((t) => t.name === 'forget')!.annotations?.destructiveHint).toBe(true);
+    expect(tools.find((t) => t.name === 'update_memory')!.annotations?.destructiveHint).toBe(true);
+    // Directories (OpenAI, M8ven) flag tools that leave any of the four hints unset.
+    for (const t of tools) {
+      for (const hint of ['readOnlyHint', 'destructiveHint', 'idempotentHint', 'openWorldHint'] as const) {
+        expect(typeof t.annotations?.[hint], `${t.name}.${hint}`).toBe('boolean');
+      }
+    }
   });
 
   it('remember, then get_context returns it framed as data with its source', async () => {

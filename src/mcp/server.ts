@@ -46,7 +46,7 @@ export function createMcpServer(deps: StoreDeps, caller: Caller): McpServer {
       title: 'Load memories for this session',
       description: 'Returns the memories that matter for the current project and global ones (pinned, instructions, preferences and decisions first), within a fixed size budget. Call it at the start of a task.',
       inputSchema: { project, cwd },
-      annotations: { readOnlyHint: true },
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
     (args) =>
       guard(() => {
@@ -68,7 +68,7 @@ export function createMcpServer(deps: StoreDeps, caller: Caller): McpServer {
         kinds: z.array(kind).max(5).optional(),
         limit: z.number().int().min(1).max(20).optional(),
       },
-      annotations: { readOnlyHint: true },
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
     (args) =>
       guard(async () => {
@@ -92,7 +92,7 @@ export function createMcpServer(deps: StoreDeps, caller: Caller): McpServer {
         tags: z.array(z.string()).max(12).optional(),
         pinned: z.boolean().optional().describe('Pinned memories always come first in get_context.'),
       },
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
     (args) =>
       guard(async () => {
@@ -118,7 +118,8 @@ export function createMcpServer(deps: StoreDeps, caller: Caller): McpServer {
         pinned: z.boolean().optional(),
         project: z.string().trim().min(1).max(80).nullable().optional().describe('Move to this project, or null for global.'),
       },
-      annotations: { readOnlyHint: false, destructiveHint: false },
+      // Destructive: the old text is overwritten, not kept in the bin.
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
     },
     ({ id, ...rest }) =>
       guard(async () => {
@@ -133,7 +134,7 @@ export function createMcpServer(deps: StoreDeps, caller: Caller): McpServer {
       title: 'Delete a memory',
       description: 'Deletes a memory by its id. The user can restore it from the Omnibride page for 30 days.',
       inputSchema: { id: z.number().int().positive() },
-      annotations: { readOnlyHint: false, destructiveHint: true },
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
     },
     ({ id }) =>
       guard(() => {
@@ -144,7 +145,7 @@ export function createMcpServer(deps: StoreDeps, caller: Caller): McpServer {
 
   server.registerTool(
     'list_projects',
-    { title: 'List projects', description: 'Lists the projects memories are grouped by, with their folders.', inputSchema: {}, annotations: { readOnlyHint: true } },
+    { title: 'List projects', description: 'Lists the projects memories are grouped by, with their folders.', inputSchema: {}, annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false } },
     () =>
       guard(() => {
         const ps = listProjects(deps.db);

@@ -2,6 +2,8 @@
 
 **One shared memory for all your AI tools.**
 
+[![M8ven Score](https://m8ven.ai/badge/mcp/duya-labs-omnibride-pvtn9s?v=dcca0fb43dadc2cb752304921f62ca94)](https://m8ven.ai/mcp/duya-labs-omnibride-pvtn9s?s=readme)
+
 You tell Claude Code that the repo uses pnpm. Tomorrow Cursor runs `npm install`. Codex has never heard of the
 decision you made last week about storing prices in cents. Every AI tool starts every session knowing nothing.
 
